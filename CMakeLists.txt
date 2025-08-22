@@ -1,6 +1,6 @@
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-cmake_minimum_required(VERSION 3.5)
+cmake_minimum_required(VERSION 3.15)
 project(robin
         VERSION 1.2.3
         DESCRIPTION "Robust outlier rejection based on measurement compatibility graphs"
@@ -26,6 +26,7 @@ endif ()
 #
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_LIST_DIR}/cmake)
 include(DownloadExternal)
+include( FetchContent )
 
 #
 # Build options
@@ -48,9 +49,29 @@ endif ()
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 find_external_dependency("Eigen3" "Eigen3::Eigen" "${CMAKE_CURRENT_LIST_DIR}/cmake/DownloadEigen.cmake")
 find_package(OpenMP QUIET REQUIRED)
-robin_download_pmc()
-robin_download_xenium()
-add_subdirectory(${pmc_SOURCE_DIR} ${pmc_BINARY_DIR})
+
+if ( NOT TARGET pmc )
+    FetchContent_Declare(
+        pmc
+        GIT_REPOSITORY https://github.com/jingnanshi/pmc.git
+        GIT_TAG a2dfd612a501bca83c47206255dbbff619481f97 # May 9 2025 add PIC option for static library
+    )
+    FetchContent_MakeAvailable( pmc )
+
+endif ()
+
+if ( NOT TARGET xenium )
+    FetchContent_Declare(
+        xenium_content
+        GIT_REPOSITORY https://github.com/mpoeter/xenium.git
+        GIT_TAG 1c449ae953ce2a440b0d16c5ed1181d2754860ab # July 29 2025 Fix memory order issues in vyukov_hash_map (#43)
+    )
+    FetchContent_MakeAvailable( xenium_content )
+    add_library( xenium INTERFACE )
+    target_include_directories( xenium INTERFACE
+        $<BUILD_INTERFACE:${xenium_content_SOURCE_DIR}>
+    )
+endif ()
 
 #
 # Add robin target
@@ -87,7 +108,7 @@ endif ()
 include(CMakePackageConfigHelpers)
 
 install(
-        TARGETS robin
+        TARGETS robin pmc xenium
         EXPORT robinTargets
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
@@ -111,12 +132,6 @@ export(
         NAMESPACE robin::
 )
 
-install(
-    TARGETS xenium pmc
-    EXPORT robinTargets
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-)
 
 
 install(
@@ -135,10 +150,6 @@ install(
 
 install(DIRECTORY include/robin DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
-# To set forcibly xeniumConfig.cmake
-install(FILES cmake/xeniumConfig.cmake
-        DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/xenium
-        )
 
 export(PACKAGE robin)
 
